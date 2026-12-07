@@ -19,7 +19,6 @@ import weka.core.Attribute;
 import weka.core.DenseInstance;
 import weka.core.Instances;
 import weka.core.Utils;
-import weka.core.converters.CSVLoader;
 import weka.core.converters.ConverterUtils.DataSource;
 import weka.filters.Filter;
 import weka.filters.MultiFilter;
@@ -39,6 +38,12 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Random;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 @Service
@@ -50,13 +55,41 @@ public class WekaService {
 
     private static class AlgorithmSpec {
         final String name;
-        final Supplier<Classifier> classifierFactory;
+        final Function<Instances, Classifier> classifierFactory;
         final Supplier<Filter> filterFactory;
 
-        AlgorithmSpec(String name, Supplier<Classifier> classifierFactory, Supplier<Filter> filterFactory) {
+        AlgorithmSpec(String name, Function<Instances, Classifier> classifierFactory, Supplier<Filter> filterFactory) {
             this.name = name;
             this.classifierFactory = classifierFactory;
             this.filterFactory = filterFactory;
+        }
+    }
+
+    private static class EvalResult {
+        final String name;
+        final double rawPct;
+        final double roundedPct;
+        final int correct;
+        final Function<Instances, Classifier> classifierFactory;
+        final Filter filter;
+        final Instances processedData;
+
+        EvalResult(
+                String name,
+                double rawPct,
+                double roundedPct,
+                int correct,
+                Function<Instances, Classifier> classifierFactory,
+                Filter filter,
+                Instances processedData
+        ) {
+            this.name = name;
+            this.rawPct = rawPct;
+            this.roundedPct = roundedPct;
+            this.correct = correct;
+            this.classifierFactory = classifierFactory;
+            this.filter = filter;
+            this.processedData = processedData;
         }
     }
 
@@ -65,81 +98,105 @@ public class WekaService {
         int totalInstances = rawData.numInstances();
 
         List<AlgorithmSpec> algorithms = buildAlgorithmSpecs();
+        int threads = Math.max(1, Math.min(algorithms.size(), Runtime.getRuntime().availableProcessors()));
+        ExecutorService executor = Executors.newFixedThreadPool(threads);
+
+        List<EvalResult> evalResults = new ArrayList<>();
+        try {
+            List<Callable<EvalResult>> tasks = new ArrayList<>();
+            for (AlgorithmSpec spec : algorithms) {
+                tasks.add(() -> evaluateAlgorithm(spec, rawData));
+            }
+
+            List<Future<EvalResult>> futures = executor.invokeAll(tasks);
+            for (Future<EvalResult> future : futures) {
+                try {
+                    evalResults.add(future.get());
+                } catch (ExecutionException ex) {
+                    Throwable cause = ex.getCause();
+                    if (cause instanceof Exception) {
+                        throw (Exception) cause;
+                    }
+                    throw new RuntimeException(cause);
+                }
+            }
+        } finally {
+            executor.shutdownNow();
+        }
+
         Map<String, Double> allResults = new LinkedHashMap<>();
+        EvalResult winner = null;
 
-        String winningName = null;
-        double winningRawAccuracy = -1.0;
-        double winningRoundedAccuracy = 0.0;
-        int winningCorrect = 0;
-        Supplier<Classifier> winningClassifierFactory = null;
-        Filter winningFilter = null;
-        Instances winningProcessedData = null;
-
-        for (AlgorithmSpec spec : algorithms) {
-            Instances dataCopy = new Instances(rawData);
-            Filter filter = spec.filterFactory.get();
-            Instances processedData;
-
-            if (filter != null) {
-                filter.setInputFormat(dataCopy);
-                processedData = Filter.useFilter(dataCopy, filter);
-            } else {
-                processedData = dataCopy;
-            }
-
-            if (processedData.classIndex() < 0) {
-                processedData.setClassIndex(processedData.numAttributes() - 1);
-            }
-
-            Classifier evalClassifier = spec.classifierFactory.get();
-            int folds = Math.min(10, processedData.numInstances());
-
-            Evaluation eval = new Evaluation(processedData);
-            eval.crossValidateModel(evalClassifier, processedData, folds, new Random(1));
-
-            double rawPct = eval.pctCorrect();
-            double roundedPct = roundTwoDecimals(rawPct);
-            int correct = (int) eval.correct();
-
-            allResults.put(spec.name, roundedPct);
-
-            if (rawPct > winningRawAccuracy) {
-                winningRawAccuracy = rawPct;
-                winningRoundedAccuracy = roundedPct;
-                winningCorrect = correct;
-                winningName = spec.name;
-                winningClassifierFactory = spec.classifierFactory;
-                winningFilter = filter;
-                winningProcessedData = processedData;
+        for (EvalResult result : evalResults) {
+            allResults.put(result.name, result.roundedPct);
+            if (winner == null || result.rawPct > winner.rawPct) {
+                winner = result;
             }
         }
 
-        if (winningClassifierFactory == null || winningProcessedData == null) {
+        if (winner == null) {
             throw new IllegalStateException("No classification algorithm could be evaluated on this dataset.");
         }
 
-        Classifier trainedBestClassifier = winningClassifierFactory.get();
-        trainedBestClassifier.buildClassifier(winningProcessedData);
+        Classifier trainedBestClassifier = winner.classifierFactory.apply(winner.processedData);
+        trainedBestClassifier.buildClassifier(winner.processedData);
 
         this.bestClassifier = trainedBestClassifier;
-        this.bestFilter = winningFilter;
+        this.bestFilter = winner.filter;
         this.rawHeader = new Instances(rawData, 0);
 
         List<AttributeMeta> attributes = extractAttributes(rawData);
 
         return new TrainResponse(
-                winningName,
-                winningRoundedAccuracy,
-                winningCorrect,
+                winner.name,
+                winner.roundedPct,
+                winner.correct,
                 totalInstances,
                 allResults,
                 attributes
         );
     }
 
+    private EvalResult evaluateAlgorithm(AlgorithmSpec spec, Instances rawData) throws Exception {
+        Instances dataCopy = new Instances(rawData);
+        Filter filter = spec.filterFactory.get();
+        Instances processedData;
+
+        if (filter != null) {
+            filter.setInputFormat(dataCopy);
+            processedData = Filter.useFilter(dataCopy, filter);
+        } else {
+            processedData = dataCopy;
+        }
+
+        if (processedData.classIndex() < 0) {
+            processedData.setClassIndex(processedData.numAttributes() - 1);
+        }
+
+        Classifier evalClassifier = spec.classifierFactory.apply(processedData);
+        int folds = Math.min(10, processedData.numInstances());
+
+        Evaluation eval = new Evaluation(processedData);
+        eval.crossValidateModel(evalClassifier, processedData, folds, new Random(1));
+
+        double rawPct = eval.pctCorrect();
+        double roundedPct = roundTwoDecimals(rawPct);
+        int correct = (int) eval.correct();
+
+        return new EvalResult(
+                spec.name,
+                rawPct,
+                roundedPct,
+                correct,
+                spec.classifierFactory,
+                filter,
+                processedData
+        );
+    }
+
     public synchronized String predict(Map<String, String> inputValues) throws Exception {
         if (this.bestClassifier == null || this.rawHeader == null) {
-            throw new IllegalStateException("No trained model is loaded. Please upload and evaluate a dataset first.");
+            throw new IllegalStateException("No trained model is loaded. Please upload and evaluate an .arff dataset first.");
         }
         if (inputValues == null) {
             throw new IllegalArgumentException("Input attribute values must not be null.");
@@ -207,43 +264,31 @@ public class WekaService {
 
     private Instances loadDataset(MultipartFile file) throws Exception {
         if (file == null || file.isEmpty()) {
-            throw new IllegalArgumentException("Uploaded file is empty. Please select a valid .arff or .csv file.");
+            throw new IllegalArgumentException("Uploaded file is empty. Please select a valid .arff file.");
         }
 
         String originalFilename = file.getOriginalFilename();
-        if (originalFilename == null) {
-            throw new IllegalArgumentException("Uploaded file must have a valid filename (.arff or .csv).");
+        if (originalFilename == null || !originalFilename.toLowerCase(Locale.ROOT).endsWith(".arff")) {
+            throw new IllegalArgumentException("Unsupported file format. Only .arff files are accepted.");
         }
 
-        String lowerName = originalFilename.toLowerCase(Locale.ROOT);
-        boolean isCsv = lowerName.endsWith(".csv");
-        boolean isArff = lowerName.endsWith(".arff");
-        if (!isCsv && !isArff) {
-            throw new IllegalArgumentException("Unsupported file format. Only .arff and .csv files are supported.");
-        }
-
-        File tempFile = Files.createTempFile("ml-tool-", isCsv ? ".csv" : ".arff").toFile();
+        File tempFile = Files.createTempFile("ml-tool-", ".arff").toFile();
         try {
             file.transferTo(tempFile);
 
-            Instances data;
-            if (isCsv) {
-                CSVLoader loader = new CSVLoader();
-                loader.setSource(tempFile);
-                data = loader.getDataSet();
-            } else {
-                DataSource source = new DataSource(tempFile.getAbsolutePath());
-                data = source.getDataSet();
-            }
+            DataSource source = new DataSource(tempFile.getAbsolutePath());
+            Instances data = source.getDataSet();
 
             if (data == null || data.numAttributes() < 2) {
                 throw new IllegalArgumentException("Dataset must contain at least one feature attribute and one target class column.");
             }
-            if (data.numInstances() < 2) {
-                throw new IllegalArgumentException("Dataset must contain at least 2 instances for cross-validation.");
-            }
 
             data.setClassIndex(data.numAttributes() - 1);
+            data.deleteWithMissingClass();
+
+            if (data.numInstances() < 2) {
+                throw new IllegalArgumentException("Dataset must contain at least 2 instances with valid class labels for cross-validation.");
+            }
 
             if (data.classAttribute().isNumeric()) {
                 NumericToNominal numericToNominal = new NumericToNominal();
@@ -273,17 +318,53 @@ public class WekaService {
 
     private List<AlgorithmSpec> buildAlgorithmSpecs() {
         List<AlgorithmSpec> specs = new ArrayList<>();
-        specs.add(new AlgorithmSpec("Naive Bayes", NaiveBayes::new, Discretize::new));
-        specs.add(new AlgorithmSpec("3-KNN", () -> new IBk(3), this::createNumericMultiFilter));
-        specs.add(new AlgorithmSpec("5-KNN", () -> new IBk(5), this::createNumericMultiFilter));
-        specs.add(new AlgorithmSpec("J48", J48::new, () -> null));
-        specs.add(new AlgorithmSpec("Random Forest", RandomForest::new, () -> null));
-        specs.add(new AlgorithmSpec("Logistic Regression", Logistic::new, this::createNumericMultiFilter));
-        specs.add(new AlgorithmSpec("Perceptron", MultilayerPerceptron::new, this::createNumericMultiFilter));
-        specs.add(new AlgorithmSpec("SVM", SMO::new, this::createNumericMultiFilter));
-        specs.add(new AlgorithmSpec("AdaBoost", AdaBoostM1::new, () -> null));
-        specs.add(new AlgorithmSpec("ZeroR", ZeroR::new, () -> null));
+        specs.add(new AlgorithmSpec("Naive Bayes", data -> new NaiveBayes(), Discretize::new));
+        specs.add(new AlgorithmSpec("3-KNN", data -> new IBk(3), this::createNumericMultiFilter));
+        specs.add(new AlgorithmSpec("5-KNN", data -> new IBk(5), this::createNumericMultiFilter));
+        specs.add(new AlgorithmSpec("J48", data -> new J48(), () -> null));
+        specs.add(new AlgorithmSpec("Random Forest", this::createRandomForest, () -> null));
+        specs.add(new AlgorithmSpec("Logistic Regression", this::createLogistic, this::createNumericMultiFilter));
+        specs.add(new AlgorithmSpec("Perceptron", this::createPerceptron, this::createNumericMultiFilter));
+        specs.add(new AlgorithmSpec("SVM", data -> new SMO(), this::createNumericMultiFilter));
+        specs.add(new AlgorithmSpec("AdaBoost", data -> new AdaBoostM1(), () -> null));
+        specs.add(new AlgorithmSpec("ZeroR", data -> new ZeroR(), () -> null));
         return specs;
+    }
+
+    private Classifier createRandomForest(Instances data) {
+        RandomForest rf = new RandomForest();
+        rf.setNumExecutionSlots(0);
+        return rf;
+    }
+
+    private Classifier createLogistic(Instances data) {
+        Logistic logistic = new Logistic();
+        int params = data.numAttributes() * Math.max(1, data.numClasses() - 1);
+        if (params > 100 || data.numInstances() > 1500) {
+            logistic.setUseConjugateGradientDescent(true);
+            logistic.setMaxIts(100);
+        }
+        return logistic;
+    }
+
+    private Classifier createPerceptron(Instances data) {
+        MultilayerPerceptron mlp = new MultilayerPerceptron();
+        int features = data.numAttributes() - 1;
+        int instances = data.numInstances();
+        long complexity = (long) features * instances;
+
+        if (complexity > 100_000) {
+            mlp.setHiddenLayers("8");
+            mlp.setTrainingTime(30);
+            mlp.setValidationSetSize(10);
+            mlp.setValidationThreshold(10);
+        } else if (features > 35 || instances > 1000) {
+            mlp.setHiddenLayers("12");
+            mlp.setTrainingTime(100);
+            mlp.setValidationSetSize(10);
+            mlp.setValidationThreshold(10);
+        }
+        return mlp;
     }
 
     private Filter createNumericMultiFilter() {

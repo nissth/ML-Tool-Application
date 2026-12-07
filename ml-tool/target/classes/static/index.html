@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>DEUCENG - ML Classification Tool</title>
+    <title>ML Classification Tool</title>
     <style>
         :root {
             --bg-page: #f1f5f9;
@@ -597,11 +597,9 @@
                 </svg>
             </div>
             <div>
-                <h1>DEUCENG - ML Classification Tool</h1>
-                <p>Automated 10-Algorithm WEKA Benchmark &amp; Real-Time Classification</p>
+                <h1>ML Classification Tool</h1>
             </div>
         </div>
-        <span class="header-badge">Spring Boot &bull; WEKA 3.8.6</span>
     </div>
 </header>
 
@@ -614,10 +612,10 @@
                 <span class="step-pill">1</span>
                 Upload Dataset
             </h2>
-            <span class="card-subtitle">Supported formats: .arff, .csv (Max 50 MB)</span>
+            <span class="card-subtitle">Supported format: .arff only (Max 50 MB)</span>
         </div>
 
-        <div id="dropZone" class="drop-zone" role="button" tabindex="0" aria-label="Upload ARFF or CSV dataset">
+        <div id="dropZone" class="drop-zone" role="button" tabindex="0" aria-label="Upload ARFF dataset">
             <div class="drop-icon" aria-hidden="true">
                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
@@ -625,10 +623,10 @@
                     <line x1="12" y1="3" x2="12" y2="15"></line>
                 </svg>
             </div>
-            <p class="drop-title">Drag &amp; drop your dataset file here</p>
-            <p class="drop-hint">The last column will automatically be used as the target class attribute</p>
+            <p class="drop-title">Drag &amp; drop your .arff dataset file here</p>
+            <p class="drop-hint">Only .arff files are accepted. The last column is automatically used as the target class.</p>
             <button type="button" id="browseBtn" class="btn btn-primary">BROWSE</button>
-            <input type="file" id="fileInput" accept=".arff,.csv" hidden>
+            <input type="file" id="fileInput" accept=".arff" hidden>
             <p id="selectedFileInfo" class="file-meta"></p>
         </div>
 
@@ -751,6 +749,23 @@
             return Number(val).toFixed(2);
         }
 
+        async function parseJsonResponse(response) {
+            const rawText = await response.text();
+            try {
+                return JSON.parse(rawText);
+            } catch (parseErr) {
+                const trimmed = rawText.trim().toLowerCase();
+                if (trimmed.startsWith("<!doctype") || trimmed.startsWith("<html")) {
+                    throw new Error(
+                        "Sunucudan JSON yerine HTML yanıtı alındı (HTTP " +
+                        response.status +
+                        "). Lütfen uygulamayı IDE önizlemesi yerine Spring Boot sunucusu üzerinden (http://localhost:8080) açtığınızdan emin olun."
+                    );
+                }
+                throw new Error(rawText || ("Sunucu geçersiz bir yanıt döndürdü (HTTP " + response.status + ")."));
+            }
+        }
+
         // File Picker & Drag-and-Drop Events
         browseBtn.addEventListener("click", function (event) {
             event.stopPropagation();
@@ -804,8 +819,8 @@
             predictResult.classList.remove("active");
 
             const lowerName = file.name.toLowerCase();
-            if (!lowerName.endsWith(".arff") && !lowerName.endsWith(".csv")) {
-                showError(uploadError, "Unsupported file type. Please upload a .arff or .csv file.");
+            if (!lowerName.endsWith(".arff")) {
+                showError(uploadError, "Unsupported file type. Only .arff files are accepted.");
                 return;
             }
 
@@ -819,10 +834,13 @@
             try {
                 const response = await fetch("/api/ml/upload", {
                     method: "POST",
+                    headers: {
+                        "Accept": "application/json"
+                    },
                     body: formData
                 });
 
-                const data = await response.json();
+                const data = await parseJsonResponse(response);
                 if (!response.ok) {
                     throw new Error(data.error || "Failed to analyze dataset.");
                 }
@@ -1038,12 +1056,13 @@
                 const response = await fetch("/api/ml/predict", {
                     method: "POST",
                     headers: {
-                        "Content-Type": "application/json"
+                        "Content-Type": "application/json",
+                        "Accept": "application/json"
                     },
                     body: JSON.stringify(payload)
                 });
 
-                const data = await response.json();
+                const data = await parseJsonResponse(response);
                 if (!response.ok) {
                     throw new Error(data.error || "Prediction failed.");
                 }

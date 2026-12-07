@@ -1,6 +1,7 @@
 com\mltool\dto\TrainResponse.class
 com\mltool\service\WekaService.class
 com\mltool\controller\MlController.class
+com\mltool\service\WekaService$EvalResult.class
 com\mltool\MlToolApplication.class
 com\mltool\service\WekaService$AlgorithmSpec.class
 com\mltool\dto\AttributeMeta.class
