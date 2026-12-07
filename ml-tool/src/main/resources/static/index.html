@@ -1,0 +1,1066 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DEUCENG - ML Classification Tool</title>
+    <style>
+        :root {
+            --bg-page: #f1f5f9;
+            --bg-card: #ffffff;
+            --bg-subtle: #f8fafc;
+            --text-primary: #0f172a;
+            --text-secondary: #475569;
+            --text-muted: #64748b;
+            --border-color: #e2e8f0;
+            --primary: #1d4ed8;
+            --primary-hover: #1e40af;
+            --primary-soft: #eff6ff;
+            --accent: #0f766e;
+            --success-bg: #ecfdf5;
+            --success-border: #10b981;
+            --success-text: #065f46;
+            --error-bg: #fef2f2;
+            --error-border: #ef4444;
+            --error-text: #991b1b;
+            --radius-lg: 14px;
+            --radius-md: 10px;
+            --radius-sm: 6px;
+            --shadow-card: 0 4px 20px rgba(15, 23, 42, 0.06);
+            --shadow-hover: 0 8px 28px rgba(29, 78, 216, 0.12);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background: var(--bg-page);
+            color: var(--text-primary);
+            line-height: 1.55;
+            min-height: 100vh;
+            padding-bottom: 56px;
+        }
+
+        /* Header */
+        .app-header {
+            background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 60%, #1d4ed8 100%);
+            color: #ffffff;
+            padding: 32px 24px;
+            box-shadow: 0 4px 24px rgba(15, 23, 42, 0.18);
+        }
+
+        .header-inner {
+            max-width: 1060px;
+            margin: 0 auto;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 16px;
+        }
+
+        .brand-group {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+        }
+
+        .brand-icon {
+            width: 48px;
+            height: 48px;
+            border-radius: 12px;
+            background: rgba(255, 255, 255, 0.14);
+            border: 1px solid rgba(255, 255, 255, 0.24);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        .app-header h1 {
+            font-size: 1.65rem;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+        }
+
+        .app-header p {
+            font-size: 0.92rem;
+            color: rgba(255, 255, 255, 0.82);
+            margin-top: 2px;
+        }
+
+        .header-badge {
+            font-size: 0.78rem;
+            font-weight: 600;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+            padding: 6px 12px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.15);
+            border: 1px solid rgba(255, 255, 255, 0.25);
+            color: #e0f2fe;
+        }
+
+        /* Main container */
+        .container {
+            max-width: 1060px;
+            margin: 28px auto 0;
+            padding: 0 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 24px;
+        }
+
+        /* Cards */
+        .card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-lg);
+            box-shadow: var(--shadow-card);
+            padding: 26px 28px;
+        }
+
+        .card-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-bottom: 18px;
+        }
+
+        .card-title {
+            font-size: 1.15rem;
+            font-weight: 700;
+            color: var(--text-primary);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .step-pill {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 26px;
+            height: 26px;
+            border-radius: 8px;
+            background: var(--primary-soft);
+            color: var(--primary);
+            font-size: 0.82rem;
+            font-weight: 700;
+        }
+
+        .card-subtitle {
+            font-size: 0.88rem;
+            color: var(--text-muted);
+        }
+
+        /* Drop Zone */
+        .drop-zone {
+            border: 2px dashed #cbd5e1;
+            border-radius: var(--radius-md);
+            background: var(--bg-subtle);
+            padding: 36px 24px;
+            text-align: center;
+            transition: border-color 0.2s ease, background-color 0.2s ease, transform 0.15s ease;
+            cursor: pointer;
+        }
+
+        .drop-zone:hover,
+        .drop-zone.drag-over {
+            border-color: var(--primary);
+            background: var(--primary-soft);
+        }
+
+        .drop-zone.drag-over {
+            transform: scale(1.005);
+        }
+
+        .drop-icon {
+            width: 52px;
+            height: 52px;
+            margin: 0 auto 12px;
+            border-radius: 50%;
+            background: #dbeafe;
+            color: var(--primary);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .drop-title {
+            font-size: 1.02rem;
+            font-weight: 600;
+            color: var(--text-primary);
+            margin-bottom: 4px;
+        }
+
+        .drop-hint {
+            font-size: 0.86rem;
+            color: var(--text-muted);
+            margin-bottom: 18px;
+        }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            font-family: inherit;
+            font-size: 0.92rem;
+            font-weight: 600;
+            padding: 10px 22px;
+            border-radius: var(--radius-sm);
+            border: none;
+            cursor: pointer;
+            transition: background-color 0.18s ease, box-shadow 0.18s ease, transform 0.1s ease;
+        }
+
+        .btn:active {
+            transform: translateY(1px);
+        }
+
+        .btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .btn-primary {
+            background: var(--primary);
+            color: #ffffff;
+            box-shadow: 0 2px 8px rgba(29, 78, 216, 0.25);
+        }
+
+        .btn-primary:hover:not(:disabled) {
+            background: var(--primary-hover);
+            box-shadow: var(--shadow-hover);
+        }
+
+        .btn-discover {
+            background: linear-gradient(135deg, #0f766e 0%, #0d9488 100%);
+            color: #ffffff;
+            padding: 12px 32px;
+            font-size: 0.98rem;
+            box-shadow: 0 4px 14px rgba(15, 118, 110, 0.28);
+        }
+
+        .btn-discover:hover:not(:disabled) {
+            background: linear-gradient(135deg, #115e59 0%, #0f766e 100%);
+        }
+
+        .file-meta {
+            margin-top: 14px;
+            font-size: 0.85rem;
+            color: var(--text-secondary);
+            font-weight: 500;
+        }
+
+        /* Loading indicator */
+        .loading-box {
+            display: none;
+            align-items: center;
+            justify-content: center;
+            gap: 14px;
+            margin-top: 18px;
+            padding: 16px 20px;
+            border-radius: var(--radius-md);
+            background: var(--primary-soft);
+            border: 1px solid #bfdbfe;
+            color: #1e3a8a;
+            font-size: 0.92rem;
+            font-weight: 500;
+        }
+
+        .loading-box.active {
+            display: flex;
+        }
+
+        .spinner {
+            width: 22px;
+            height: 22px;
+            border: 3px solid #bfdbfe;
+            border-top-color: var(--primary);
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+            flex-shrink: 0;
+        }
+
+        @keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+
+        /* Alerts */
+        .alert {
+            display: none;
+            margin-top: 16px;
+            padding: 13px 16px;
+            border-radius: var(--radius-md);
+            font-size: 0.9rem;
+            font-weight: 500;
+        }
+
+        .alert.active {
+            display: block;
+        }
+
+        .alert-error {
+            background: var(--error-bg);
+            border: 1px solid #fecaca;
+            border-left: 4px solid var(--error-border);
+            color: var(--error-text);
+        }
+
+        /* Results section */
+        .hidden-section {
+            display: none;
+        }
+
+        .winner-banner {
+            background: linear-gradient(135deg, #ecfdf5 0%, #f0fdfa 100%);
+            border: 1px solid #a7f3d0;
+            border-left: 5px solid var(--success-border);
+            border-radius: var(--radius-md);
+            padding: 18px 22px;
+            margin-bottom: 22px;
+            color: var(--success-text);
+            font-size: 1.03rem;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .winner-icon {
+            width: 34px;
+            height: 34px;
+            border-radius: 50%;
+            background: #d1fae5;
+            color: #059669;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        /* Table */
+        .table-wrapper {
+            overflow-x: auto;
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-md);
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.92rem;
+        }
+
+        thead {
+            background: var(--bg-subtle);
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        th {
+            text-align: left;
+            padding: 12px 16px;
+            font-size: 0.78rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--text-muted);
+        }
+
+        td {
+            padding: 12px 16px;
+            border-bottom: 1px solid #f1f5f9;
+            color: var(--text-primary);
+            vertical-align: middle;
+        }
+
+        tbody tr:last-child td {
+            border-bottom: none;
+        }
+
+        tbody tr:hover {
+            background: #f8fafc;
+        }
+
+        tbody tr.best-row {
+            background: #f0fdf4;
+        }
+
+        tbody tr.best-row:hover {
+            background: #dcfce7;
+        }
+
+        .algo-name-cell {
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .best-tag {
+            font-size: 0.7rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            padding: 2px 8px;
+            border-radius: 999px;
+            background: #10b981;
+            color: #ffffff;
+        }
+
+        .filter-tag {
+            font-size: 0.78rem;
+            color: var(--text-secondary);
+            background: #f1f5f9;
+            padding: 3px 9px;
+            border-radius: 6px;
+            display: inline-block;
+        }
+
+        .bar-track {
+            width: 100%;
+            min-width: 120px;
+            height: 9px;
+            background: #e2e8f0;
+            border-radius: 999px;
+            overflow: hidden;
+        }
+
+        .bar-fill {
+            height: 100%;
+            border-radius: 999px;
+            background: linear-gradient(90deg, #3b82f6 0%, #1d4ed8 100%);
+            transition: width 0.5s ease;
+        }
+
+        tbody tr.best-row .bar-fill {
+            background: linear-gradient(90deg, #10b981 0%, #059669 100%);
+        }
+
+        .accuracy-cell {
+            font-weight: 700;
+            font-variant-numeric: tabular-nums;
+            text-align: right;
+            white-space: nowrap;
+        }
+
+        /* Dynamic Prediction Form */
+        .attributes-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(225px, 1fr));
+            gap: 18px;
+            margin-bottom: 24px;
+        }
+
+        .field-group {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .field-label-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+
+        .field-label {
+            font-size: 0.87rem;
+            font-weight: 600;
+            color: var(--text-primary);
+            word-break: break-word;
+        }
+
+        .type-badge {
+            font-size: 0.68rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.03em;
+            padding: 2px 7px;
+            border-radius: 4px;
+            flex-shrink: 0;
+        }
+
+        .type-numeric {
+            background: #eff6ff;
+            color: #1d4ed8;
+        }
+
+        .type-nominal {
+            background: #f5f3ff;
+            color: #6d28d9;
+        }
+
+        .field-control {
+            width: 100%;
+            padding: 10px 12px;
+            font-family: inherit;
+            font-size: 0.92rem;
+            color: var(--text-primary);
+            background: #ffffff;
+            border: 1.5px solid #cbd5e1;
+            border-radius: var(--radius-sm);
+            outline: none;
+            transition: border-color 0.15s ease, box-shadow 0.15s ease;
+        }
+
+        .field-control:focus {
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.14);
+        }
+
+        .field-control.invalid {
+            border-color: var(--error-border);
+            background: #fff5f5;
+            box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.12);
+        }
+
+        .form-actions {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 14px;
+            padding-top: 8px;
+            border-top: 1px solid #f1f5f9;
+        }
+
+        .predict-result-box {
+            display: none;
+            margin-top: 22px;
+            padding: 20px 24px;
+            border-radius: var(--radius-md);
+            background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%);
+            color: #ffffff;
+            text-align: center;
+            font-size: 1.28rem;
+            font-weight: 700;
+            letter-spacing: 0.03em;
+            box-shadow: 0 8px 24px rgba(15, 23, 42, 0.2);
+            animation: fadeSlideIn 0.25s ease;
+        }
+
+        .predict-result-box.active {
+            display: block;
+        }
+
+        @keyframes fadeSlideIn {
+            from {
+                opacity: 0;
+                transform: translateY(6px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        @media (max-width: 640px) {
+            .card {
+                padding: 20px 18px;
+            }
+            .app-header {
+                padding: 24px 16px;
+            }
+            .app-header h1 {
+                font-size: 1.35rem;
+            }
+        }
+    </style>
+</head>
+<body>
+
+<header class="app-header">
+    <div class="header-inner">
+        <div class="brand-group">
+            <div class="brand-icon" aria-hidden="true">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="6" cy="6" r="2.5"></circle>
+                    <circle cx="18" cy="6" r="2.5"></circle>
+                    <circle cx="12" cy="18" r="2.5"></circle>
+                    <line x1="8.1" y1="7.3" x2="15.9" y2="6"></line>
+                    <line x1="7.2" y1="8.2" x2="10.8" y2="15.8"></line>
+                    <line x1="16.8" y1="8.2" x2="13.2" y2="15.8"></line>
+                </svg>
+            </div>
+            <div>
+                <h1>ML Classification Tool</h1>
+                <p>Automated 10-Algorithm WEKA Benchmark &amp; Real-Time Classification</p>
+            </div>
+        </div>
+        <span class="header-badge">Spring Boot &bull; WEKA 3.8.6</span>
+    </div>
+</header>
+
+<main class="container">
+
+    <!-- Step 1: Dataset Upload -->
+    <section class="card" aria-labelledby="upload-heading">
+        <div class="card-header">
+            <h2 class="card-title" id="upload-heading">
+                <span class="step-pill">1</span>
+                Upload Dataset
+            </h2>
+            <span class="card-subtitle">Supported formats: .arff, .csv (Max 50 MB)</span>
+        </div>
+
+        <div id="dropZone" class="drop-zone" role="button" tabindex="0" aria-label="Upload ARFF or CSV dataset">
+            <div class="drop-icon" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                    <polyline points="17 8 12 3 7 8"></polyline>
+                    <line x1="12" y1="3" x2="12" y2="15"></line>
+                </svg>
+            </div>
+            <p class="drop-title">Drag &amp; drop your dataset file here</p>
+            <p class="drop-hint">The last column will automatically be used as the target class attribute</p>
+            <button type="button" id="browseBtn" class="btn btn-primary">BROWSE</button>
+            <input type="file" id="fileInput" accept=".arff,.csv" hidden>
+            <p id="selectedFileInfo" class="file-meta"></p>
+        </div>
+
+        <div id="uploadLoading" class="loading-box" role="status" aria-live="polite">
+            <div class="spinner" aria-hidden="true"></div>
+            <span>Evaluating all 10 WEKA classification algorithms with cross-validation. Please wait...</span>
+        </div>
+
+        <div id="uploadError" class="alert alert-error" role="alert"></div>
+    </section>
+
+    <!-- Step 2: Model Evaluation Summary -->
+    <section id="resultsSection" class="card hidden-section" aria-labelledby="results-heading">
+        <div class="card-header">
+            <h2 class="card-title" id="results-heading">
+                <span class="step-pill">2</span>
+                Algorithm Comparison &amp; Evaluation Summary
+            </h2>
+            <span id="datasetStatsLabel" class="card-subtitle"></span>
+        </div>
+
+        <div id="winnerBanner" class="winner-banner" role="status">
+            <div class="winner-icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="20 6 9 17 4 12"></polyline>
+                </svg>
+            </div>
+            <span id="winnerText"></span>
+        </div>
+
+        <div class="table-wrapper">
+            <table>
+                <thead>
+                <tr>
+                    <th style="width: 56px;">#</th>
+                    <th>Algorithm</th>
+                    <th>Preprocessing</th>
+                    <th style="width: 32%;">Performance</th>
+                    <th style="text-align: right;">Accuracy</th>
+                </tr>
+                </thead>
+                <tbody id="resultsTableBody"></tbody>
+            </table>
+        </div>
+    </section>
+
+    <!-- Step 3: Dynamic Prediction Form -->
+    <section id="predictSection" class="card hidden-section" aria-labelledby="predict-heading">
+        <div class="card-header">
+            <h2 class="card-title" id="predict-heading">
+                <span class="step-pill">3</span>
+                Classify New Instance
+            </h2>
+            <span id="activeModelLabel" class="card-subtitle"></span>
+        </div>
+
+        <form id="predictForm" novalidate>
+            <div id="attributesGrid" class="attributes-grid"></div>
+
+            <div class="form-actions">
+                <span class="card-subtitle">Fill in all feature attributes and click Discover to predict the class label.</span>
+                <button type="submit" id="discoverBtn" class="btn btn-discover">Discover</button>
+            </div>
+        </form>
+
+        <div id="predictError" class="alert alert-error" role="alert"></div>
+        <div id="predictResult" class="predict-result-box" role="status" aria-live="polite"></div>
+    </section>
+
+</main>
+
+<script>
+    (function () {
+        const PREPROCESSING_INFO = {
+            "Naive Bayes": "Discretize (Nominal)",
+            "3-KNN": "NominalToBinary + Normalize",
+            "5-KNN": "NominalToBinary + Normalize",
+            "J48": "Raw Data (No Filter)",
+            "Random Forest": "Raw Data (No Filter)",
+            "Logistic Regression": "NominalToBinary + Normalize",
+            "Perceptron": "NominalToBinary + Normalize",
+            "SVM": "NominalToBinary + Normalize",
+            "AdaBoost": "Raw Data (No Filter)",
+            "ZeroR": "Raw Data (No Filter)"
+        };
+
+        const dropZone = document.getElementById("dropZone");
+        const browseBtn = document.getElementById("browseBtn");
+        const fileInput = document.getElementById("fileInput");
+        const selectedFileInfo = document.getElementById("selectedFileInfo");
+        const uploadLoading = document.getElementById("uploadLoading");
+        const uploadError = document.getElementById("uploadError");
+
+        const resultsSection = document.getElementById("resultsSection");
+        const datasetStatsLabel = document.getElementById("datasetStatsLabel");
+        const winnerText = document.getElementById("winnerText");
+        const resultsTableBody = document.getElementById("resultsTableBody");
+
+        const predictSection = document.getElementById("predictSection");
+        const activeModelLabel = document.getElementById("activeModelLabel");
+        const predictForm = document.getElementById("predictForm");
+        const attributesGrid = document.getElementById("attributesGrid");
+        const discoverBtn = document.getElementById("discoverBtn");
+        const predictError = document.getElementById("predictError");
+        const predictResult = document.getElementById("predictResult");
+
+        let currentAttributes = [];
+
+        function showError(el, message) {
+            el.textContent = message;
+            el.classList.add("active");
+        }
+
+        function hideError(el) {
+            el.textContent = "";
+            el.classList.remove("active");
+        }
+
+        function formatAccuracy(val) {
+            return Number(val).toFixed(2);
+        }
+
+        // File Picker & Drag-and-Drop Events
+        browseBtn.addEventListener("click", function (event) {
+            event.stopPropagation();
+            fileInput.click();
+        });
+
+        dropZone.addEventListener("click", function () {
+            fileInput.click();
+        });
+
+        dropZone.addEventListener("keydown", function (event) {
+            if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                fileInput.click();
+            }
+        });
+
+        fileInput.addEventListener("change", function () {
+            if (fileInput.files && fileInput.files.length > 0) {
+                handleFileUpload(fileInput.files[0]);
+                fileInput.value = "";
+            }
+        });
+
+        ["dragenter", "dragover"].forEach(function (eventName) {
+            dropZone.addEventListener(eventName, function (event) {
+                event.preventDefault();
+                event.stopPropagation();
+                dropZone.classList.add("drag-over");
+            });
+        });
+
+        ["dragleave", "drop"].forEach(function (eventName) {
+            dropZone.addEventListener(eventName, function (event) {
+                event.preventDefault();
+                event.stopPropagation();
+                dropZone.classList.remove("drag-over");
+            });
+        });
+
+        dropZone.addEventListener("drop", function (event) {
+            const files = event.dataTransfer && event.dataTransfer.files;
+            if (files && files.length > 0) {
+                handleFileUpload(files[0]);
+            }
+        });
+
+        async function handleFileUpload(file) {
+            hideError(uploadError);
+            hideError(predictError);
+            predictResult.classList.remove("active");
+
+            const lowerName = file.name.toLowerCase();
+            if (!lowerName.endsWith(".arff") && !lowerName.endsWith(".csv")) {
+                showError(uploadError, "Unsupported file type. Please upload a .arff or .csv file.");
+                return;
+            }
+
+            selectedFileInfo.textContent = "Selected file: " + file.name + " (" + (file.size / 1024).toFixed(1) + " KB)";
+            uploadLoading.classList.add("active");
+            browseBtn.disabled = true;
+
+            const formData = new FormData();
+            formData.append("file", file);
+
+            try {
+                const response = await fetch("/api/ml/upload", {
+                    method: "POST",
+                    body: formData
+                });
+
+                const data = await response.json();
+                if (!response.ok) {
+                    throw new Error(data.error || "Failed to analyze dataset.");
+                }
+
+                renderResults(data);
+                renderPredictionForm(data.attributes || [], data.bestAlgorithm);
+            } catch (err) {
+                resultsSection.classList.add("hidden-section");
+                predictSection.classList.add("hidden-section");
+                showError(uploadError, err.message || "An unexpected error occurred while processing the dataset.");
+            } finally {
+                uploadLoading.classList.remove("active");
+                browseBtn.disabled = false;
+            }
+        }
+
+        function renderResults(data) {
+            const formattedBestAcc = formatAccuracy(data.bestAccuracy);
+            winnerText.textContent =
+                data.bestAlgorithm +
+                " is the most successful algorithm for this data set (%" +
+                formattedBestAcc +
+                ") \u2014 Correctly Classified: " +
+                data.correctInstances +
+                " / " +
+                data.totalInstances;
+
+            datasetStatsLabel.textContent =
+                "Total Instances: " + data.totalInstances + " | Features: " + (data.attributes ? data.attributes.length : 0);
+
+            resultsTableBody.innerHTML = "";
+            const entries = Object.entries(data.allResults || {});
+            entries.forEach(function (entry, index) {
+                const algoName = entry[0];
+                const accuracy = Number(entry[1]);
+                const isBest = algoName === data.bestAlgorithm;
+
+                const tr = document.createElement("tr");
+                if (isBest) {
+                    tr.className = "best-row";
+                }
+
+                // Index column
+                const tdIdx = document.createElement("td");
+                tdIdx.textContent = String(index + 1);
+                tr.appendChild(tdIdx);
+
+                // Algorithm name column
+                const tdName = document.createElement("td");
+                const nameWrap = document.createElement("div");
+                nameWrap.className = "algo-name-cell";
+                const nameSpan = document.createElement("span");
+                nameSpan.textContent = algoName;
+                nameWrap.appendChild(nameSpan);
+                if (isBest) {
+                    const badge = document.createElement("span");
+                    badge.className = "best-tag";
+                    badge.textContent = "Best";
+                    nameWrap.appendChild(badge);
+                }
+                tdName.appendChild(nameWrap);
+                tr.appendChild(tdName);
+
+                // Preprocessing column
+                const tdFilter = document.createElement("td");
+                const filterSpan = document.createElement("span");
+                filterSpan.className = "filter-tag";
+                filterSpan.textContent = PREPROCESSING_INFO[algoName] || "Standard";
+                tdFilter.appendChild(filterSpan);
+                tr.appendChild(tdFilter);
+
+                // Visual progress bar column
+                const tdBar = document.createElement("td");
+                const barTrack = document.createElement("div");
+                barTrack.className = "bar-track";
+                const barFill = document.createElement("div");
+                barFill.className = "bar-fill";
+                const clampedWidth = Math.max(0, Math.min(100, accuracy));
+                barFill.style.width = clampedWidth + "%";
+                barTrack.appendChild(barFill);
+                tdBar.appendChild(barTrack);
+                tr.appendChild(tdBar);
+
+                // Accuracy column
+                const tdAcc = document.createElement("td");
+                tdAcc.className = "accuracy-cell";
+                tdAcc.textContent = "%" + formatAccuracy(accuracy);
+                tr.appendChild(tdAcc);
+
+                resultsTableBody.appendChild(tr);
+            });
+
+            resultsSection.classList.remove("hidden-section");
+        }
+
+        function renderPredictionForm(attributes, bestAlgorithm) {
+            currentAttributes = attributes;
+            attributesGrid.innerHTML = "";
+            activeModelLabel.textContent = "Active Model: " + bestAlgorithm;
+            hideError(predictError);
+            predictResult.classList.remove("active");
+
+            attributes.forEach(function (attr, idx) {
+                const fieldId = "attr-input-" + idx;
+                const group = document.createElement("div");
+                group.className = "field-group";
+
+                const labelRow = document.createElement("div");
+                labelRow.className = "field-label-row";
+
+                const label = document.createElement("label");
+                label.className = "field-label";
+                label.setAttribute("for", fieldId);
+                label.textContent = attr.name;
+
+                const typeBadge = document.createElement("span");
+                typeBadge.className = "type-badge " + (attr.numeric ? "type-numeric" : "type-nominal");
+                typeBadge.textContent = attr.numeric ? "Numeric" : "Nominal";
+
+                labelRow.appendChild(label);
+                labelRow.appendChild(typeBadge);
+                group.appendChild(labelRow);
+
+                let control;
+                if (attr.numeric) {
+                    control = document.createElement("input");
+                    control.type = "number";
+                    control.step = "any";
+                    control.placeholder = "Enter value...";
+                } else {
+                    control = document.createElement("select");
+                    const placeholderOpt = document.createElement("option");
+                    placeholderOpt.value = "";
+                    placeholderOpt.textContent = "-- Select " + attr.name + " --";
+                    placeholderOpt.disabled = true;
+                    placeholderOpt.selected = true;
+                    control.appendChild(placeholderOpt);
+
+                    (attr.nominalValues || []).forEach(function (val) {
+                        const opt = document.createElement("option");
+                        opt.value = val;
+                        opt.textContent = val;
+                        control.appendChild(opt);
+                    });
+                }
+
+                control.id = fieldId;
+                control.className = "field-control";
+                control.dataset.attrName = attr.name;
+                control.dataset.isNumeric = String(Boolean(attr.numeric));
+                control.required = true;
+
+                control.addEventListener("input", function () {
+                    control.classList.remove("invalid");
+                });
+                control.addEventListener("change", function () {
+                    control.classList.remove("invalid");
+                });
+
+                group.appendChild(control);
+                attributesGrid.appendChild(group);
+            });
+
+            predictSection.classList.remove("hidden-section");
+        }
+
+        predictForm.addEventListener("submit", async function (event) {
+            event.preventDefault();
+            hideError(predictError);
+
+            const controls = attributesGrid.querySelectorAll(".field-control");
+            const payload = {};
+            const missingFields = [];
+            let firstInvalidControl = null;
+
+            controls.forEach(function (ctrl) {
+                const attrName = ctrl.dataset.attrName;
+                const isNumeric = ctrl.dataset.isNumeric === "true";
+                const rawVal = ctrl.value.trim();
+
+                let isInvalid = rawVal === "";
+                if (!isInvalid && isNumeric && Number.isNaN(Number(rawVal))) {
+                    isInvalid = true;
+                }
+
+                if (isInvalid) {
+                    ctrl.classList.add("invalid");
+                    missingFields.push(attrName);
+                    if (!firstInvalidControl) {
+                        firstInvalidControl = ctrl;
+                    }
+                } else {
+                    ctrl.classList.remove("invalid");
+                    payload[attrName] = rawVal;
+                }
+            });
+
+            if (missingFields.length > 0) {
+                showError(
+                    predictError,
+                    "Please enter valid values for all required attributes: " + missingFields.join(", ")
+                );
+                if (firstInvalidControl) {
+                    firstInvalidControl.focus();
+                }
+                return;
+            }
+
+            discoverBtn.disabled = true;
+            discoverBtn.textContent = "Predicting...";
+
+            try {
+                const response = await fetch("/api/ml/predict", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify(payload)
+                });
+
+                const data = await response.json();
+                if (!response.ok) {
+                    throw new Error(data.error || "Prediction failed.");
+                }
+
+                predictResult.textContent = "RESULT : " + data.prediction;
+                predictResult.classList.remove("active");
+                void predictResult.offsetWidth;
+                predictResult.classList.add("active");
+            } catch (err) {
+                predictResult.classList.remove("active");
+                showError(predictError, err.message || "An error occurred during prediction.");
+            } finally {
+                discoverBtn.disabled = false;
+                discoverBtn.textContent = "Discover";
+            }
+        });
+    })();
+</script>
+</body>
+</html>
