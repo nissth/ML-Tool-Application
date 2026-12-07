@@ -754,8 +754,10 @@
             try {
                 return JSON.parse(rawText);
             } catch (parseErr) {
-                const trimmed = rawText.trim().toLowerCase();
-                if (trimmed.startsWith("<!doctype") || trimmed.startsWith("<html")) {
+                const trimmed = rawText.trim();
+                const contentType = (response.headers.get("content-type") || "").toLowerCase();
+                const isHtmlResponse = contentType.includes("text/html") || trimmed.charCodeAt(0) === 60;
+                if (isHtmlResponse) {
                     throw new Error(
                         "Sunucudan JSON yerine HTML yanıtı alındı (HTTP " +
                         response.status +
