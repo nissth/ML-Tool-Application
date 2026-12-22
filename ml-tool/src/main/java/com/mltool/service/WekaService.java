@@ -17,6 +17,7 @@ import weka.classifiers.trees.J48;
 import weka.classifiers.trees.RandomForest;
 import weka.core.Attribute;
 import weka.core.DenseInstance;
+import weka.core.Instance;
 import weka.core.Instances;
 import weka.core.Utils;
 import weka.core.converters.ConverterUtils.DataSource;
@@ -52,6 +53,9 @@ public class WekaService {
     private Classifier bestClassifier;
     private Filter bestFilter;
     private Instances rawHeader;
+    private Instances storedRawData;
+    private int lastSampleIndex = -1;
+    private final Random sampleRandom = new Random();
 
     private static class AlgorithmSpec {
         final String name;
@@ -144,6 +148,8 @@ public class WekaService {
         this.bestClassifier = trainedBestClassifier;
         this.bestFilter = winner.filter;
         this.rawHeader = new Instances(rawData, 0);
+        this.storedRawData = new Instances(rawData);
+        this.lastSampleIndex = -1;
 
         List<AttributeMeta> attributes = extractAttributes(rawData);
 
@@ -260,6 +266,77 @@ public class WekaService {
         }
 
         return dataToClassify.classAttribute().value((int) predictedIndex);
+    }
+
+    public synchronized Map<String, Object> getRandomSampleInstance() {
+        if (this.storedRawData == null || this.storedRawData.numInstances() == 0) {
+            throw new IllegalStateException("No dataset is loaded. Please upload an .arff dataset first.");
+        }
+
+        int count = this.storedRawData.numInstances();
+        int idx = this.sampleRandom.nextInt(count);
+        if (count > 1 && idx == this.lastSampleIndex) {
+            idx = (idx + 1 + this.sampleRandom.nextInt(count - 1)) % count;
+        }
+        this.lastSampleIndex = idx;
+
+        Instance row = this.storedRawData.instance(idx);
+        Map<String, String> values = new LinkedHashMap<>();
+
+        for (int i = 0; i < this.storedRawData.numAttributes(); i++) {
+            if (i == this.storedRawData.classIndex()) {
+                continue;
+            }
+            Attribute attr = this.storedRawData.attribute(i);
+            String formattedValue = resolveAttributeValue(row, i, attr);
+            values.put(attr.name(), formattedValue);
+        }
+
+        String actualClass = row.classIsMissing() ? "" : row.stringValue(this.storedRawData.classIndex());
+
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("rowIndex", idx + 1);
+        response.put("actualClass", actualClass);
+        response.put("values", values);
+        return response;
+    }
+
+    private String resolveAttributeValue(Instance row, int attrIndex, Attribute attr) {
+        if (!row.isMissing(attrIndex)) {
+            if (attr.isNumeric()) {
+                return formatNumericValue(row.value(attrIndex));
+            }
+            return row.stringValue(attrIndex);
+        }
+
+        // Fallback if the sampled instance has '?' for this attribute
+        List<Integer> nonMissingRows = new ArrayList<>();
+        for (int r = 0; r < this.storedRawData.numInstances(); r++) {
+            if (!this.storedRawData.instance(r).isMissing(attrIndex)) {
+                nonMissingRows.add(r);
+            }
+        }
+        if (!nonMissingRows.isEmpty()) {
+            Instance fallbackRow = this.storedRawData.instance(
+                    nonMissingRows.get(this.sampleRandom.nextInt(nonMissingRows.size()))
+            );
+            if (attr.isNumeric()) {
+                return formatNumericValue(fallbackRow.value(attrIndex));
+            }
+            return fallbackRow.stringValue(attrIndex);
+        }
+
+        if (attr.isNumeric()) {
+            return "0";
+        }
+        return attr.numValues() > 0 ? attr.value(0) : "";
+    }
+
+    private String formatNumericValue(double val) {
+        if (Math.rint(val) == val && Math.abs(val) < 1e15) {
+            return String.valueOf((long) val);
+        }
+        return String.format(Locale.US, "%.4f", val).replaceAll("0+$", "").replaceAll("\\.$", "");
     }
 
     private Instances loadDataset(MultipartFile file) throws Exception {
@@ -383,14 +460,38 @@ public class WekaService {
             }
             Attribute attr = data.attribute(i);
             if (attr.isNumeric()) {
-                attributes.add(new AttributeMeta(attr.name(), true, Collections.emptyList()));
+                double min = Double.POSITIVE_INFINITY;
+                double max = Double.NEGATIVE_INFINITY;
+                boolean allIntegers = true;
+                boolean hasValid = false;
+
+                for (int r = 0; r < data.numInstances(); r++) {
+                    Instance inst = data.instance(r);
+                    if (!inst.isMissing(i)) {
+                        double val = inst.value(i);
+                        hasValid = true;
+                        if (val < min) min = val;
+                        if (val > max) max = val;
+                        if (Math.rint(val) != val) {
+                            allIntegers = false;
+                        }
+                    }
+                }
+
+                if (!hasValid) {
+                    min = 0.0;
+                    max = 100.0;
+                    allIntegers = false;
+                }
+
+                attributes.add(new AttributeMeta(attr.name(), true, Collections.emptyList(), min, max, allIntegers));
             } else {
                 List<String> nominalValues = new ArrayList<>();
                 Enumeration<Object> values = attr.enumerateValues();
                 while (values != null && values.hasMoreElements()) {
                     nominalValues.add(String.valueOf(values.nextElement()));
                 }
-                attributes.add(new AttributeMeta(attr.name(), false, nominalValues));
+                attributes.add(new AttributeMeta(attr.name(), false, nominalValues, null, null, false));
             }
         }
         return attributes;

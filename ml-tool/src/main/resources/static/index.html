@@ -528,6 +528,92 @@
             box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.12);
         }
 
+        .field-control.auto-filled {
+            border-color: var(--accent);
+            background: #f0fdfa;
+            box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.14);
+        }
+
+        .quick-fill-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 10px;
+            padding: 12px 16px;
+            margin-bottom: 18px;
+            border-radius: var(--radius-md);
+            background: var(--bg-subtle);
+            border: 1px solid var(--border-color);
+        }
+
+        .quick-fill-label {
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: var(--text-secondary);
+        }
+
+        .quick-fill-actions {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        .btn-soft-blue {
+            background: #eff6ff;
+            color: #1d4ed8;
+            border: 1px solid #bfdbfe;
+            padding: 7px 14px;
+            font-size: 0.84rem;
+        }
+
+        .btn-soft-blue:hover:not(:disabled) {
+            background: #dbeafe;
+        }
+
+        .btn-soft-teal {
+            background: #f0fdfa;
+            color: #0f766e;
+            border: 1px solid #99f6e4;
+            padding: 7px 14px;
+            font-size: 0.84rem;
+        }
+
+        .btn-soft-teal:hover:not(:disabled) {
+            background: #ccfbf1;
+        }
+
+        .btn-soft-gray {
+            background: #ffffff;
+            color: var(--text-secondary);
+            border: 1px solid #cbd5e1;
+            padding: 7px 14px;
+            font-size: 0.84rem;
+        }
+
+        .btn-soft-gray:hover:not(:disabled) {
+            background: #f1f5f9;
+            color: var(--text-primary);
+        }
+
+        .sample-hint {
+            display: none;
+            margin-bottom: 18px;
+            padding: 10px 14px;
+            border-radius: var(--radius-sm);
+            background: #eff6ff;
+            border: 1px solid #bfdbfe;
+            border-left: 4px solid var(--primary);
+            color: #1e3a8a;
+            font-size: 0.86rem;
+            font-weight: 500;
+        }
+
+        .sample-hint.active {
+            display: block;
+        }
+
         .form-actions {
             display: flex;
             align-items: center;
@@ -683,6 +769,17 @@
             <span id="activeModelLabel" class="card-subtitle"></span>
         </div>
 
+        <div class="quick-fill-bar">
+            <span class="quick-fill-label">Quick Fill:</span>
+            <div class="quick-fill-actions">
+                <button type="button" id="fillSampleBtn" class="btn btn-soft-blue">Fill from Dataset</button>
+                <button type="button" id="fillRandomBtn" class="btn btn-soft-teal">Random Values</button>
+                <button type="button" id="clearFormBtn" class="btn btn-soft-gray">Clear</button>
+            </div>
+        </div>
+
+        <div id="sampleHint" class="sample-hint" role="status" aria-live="polite"></div>
+
         <form id="predictForm" novalidate>
             <div id="attributesGrid" class="attributes-grid"></div>
 
@@ -727,6 +824,10 @@
 
         const predictSection = document.getElementById("predictSection");
         const activeModelLabel = document.getElementById("activeModelLabel");
+        const fillSampleBtn = document.getElementById("fillSampleBtn");
+        const fillRandomBtn = document.getElementById("fillRandomBtn");
+        const clearFormBtn = document.getElementById("clearFormBtn");
+        const sampleHint = document.getElementById("sampleHint");
         const predictForm = document.getElementById("predictForm");
         const attributesGrid = document.getElementById("attributesGrid");
         const discoverBtn = document.getElementById("discoverBtn");
@@ -938,11 +1039,69 @@
             resultsSection.classList.remove("hidden-section");
         }
 
+        function showSampleHint(message) {
+            sampleHint.textContent = message;
+            sampleHint.classList.add("active");
+        }
+
+        function hideSampleHint() {
+            sampleHint.textContent = "";
+            sampleHint.classList.remove("active");
+        }
+
+        function flashAutoFilledControls() {
+            const controls = attributesGrid.querySelectorAll(".field-control");
+            controls.forEach(function (ctrl) {
+                ctrl.classList.remove("invalid");
+                ctrl.classList.add("auto-filled");
+            });
+            window.setTimeout(function () {
+                controls.forEach(function (ctrl) {
+                    ctrl.classList.remove("auto-filled");
+                });
+            }, 650);
+        }
+
+        function formatRangeBound(val, integerOnly) {
+            if (integerOnly || Number.isInteger(val)) {
+                return String(Math.round(val));
+            }
+            return Number(val.toFixed(3)).toString();
+        }
+
+        function generateRandomNumericValue(attr) {
+            const min = typeof attr.minValue === "number" ? attr.minValue : 0;
+            const max = typeof attr.maxValue === "number" ? attr.maxValue : 100;
+
+            if (min === max) {
+                return formatRangeBound(min, attr.integerOnly);
+            }
+
+            if (attr.integerOnly) {
+                const lo = Math.ceil(min);
+                const hi = Math.floor(max);
+                if (hi >= lo) {
+                    return String(Math.floor(Math.random() * (hi - lo + 1)) + lo);
+                }
+            }
+
+            const raw = min + Math.random() * (max - min);
+            const span = Math.abs(max - min);
+            let decimals = 2;
+            if (span <= 5) {
+                decimals = 3;
+            } else if (span >= 100) {
+                decimals = 1;
+            }
+            return Number(raw.toFixed(decimals)).toString();
+        }
+
         function renderPredictionForm(attributes, bestAlgorithm) {
             currentAttributes = attributes;
             attributesGrid.innerHTML = "";
             activeModelLabel.textContent = "Active Model: " + bestAlgorithm;
             hideError(predictError);
+            hideSampleHint();
             predictResult.classList.remove("active");
 
             attributes.forEach(function (attr, idx) {
@@ -971,7 +1130,14 @@
                     control = document.createElement("input");
                     control.type = "number";
                     control.step = "any";
-                    control.placeholder = "Enter value...";
+                    if (typeof attr.minValue === "number" && typeof attr.maxValue === "number") {
+                        control.placeholder =
+                            formatRangeBound(attr.minValue, attr.integerOnly) +
+                            " \u2013 " +
+                            formatRangeBound(attr.maxValue, attr.integerOnly);
+                    } else {
+                        control.placeholder = "Enter value...";
+                    }
                 } else {
                     control = document.createElement("select");
                     const placeholderOpt = document.createElement("option");
@@ -997,9 +1163,11 @@
 
                 control.addEventListener("input", function () {
                     control.classList.remove("invalid");
+                    hideSampleHint();
                 });
                 control.addEventListener("change", function () {
                     control.classList.remove("invalid");
+                    hideSampleHint();
                 });
 
                 group.appendChild(control);
@@ -1008,6 +1176,95 @@
 
             predictSection.classList.remove("hidden-section");
         }
+
+        fillSampleBtn.addEventListener("click", async function () {
+            if (!currentAttributes.length) {
+                return;
+            }
+            hideError(predictError);
+            predictResult.classList.remove("active");
+            fillSampleBtn.disabled = true;
+
+            try {
+                const response = await fetch("/api/ml/sample", {
+                    method: "GET",
+                    headers: {
+                        "Accept": "application/json"
+                    }
+                });
+                const data = await parseJsonResponse(response);
+                if (!response.ok) {
+                    throw new Error(data.error || "Failed to load sample instance.");
+                }
+
+                const values = data.values || {};
+                const controls = attributesGrid.querySelectorAll(".field-control");
+                controls.forEach(function (ctrl) {
+                    const attrName = ctrl.dataset.attrName;
+                    if (Object.prototype.hasOwnProperty.call(values, attrName)) {
+                        ctrl.value = values[attrName];
+                    }
+                });
+
+                flashAutoFilledControls();
+                const actualText = data.actualClass ? (" \u2014 Actual class: " + data.actualClass) : "";
+                showSampleHint("Loaded sample row #" + data.rowIndex + " from dataset" + actualText);
+            } catch (err) {
+                showError(predictError, err.message || "Could not load a sample row from the dataset.");
+            } finally {
+                fillSampleBtn.disabled = false;
+            }
+        });
+
+        fillRandomBtn.addEventListener("click", function () {
+            if (!currentAttributes.length) {
+                return;
+            }
+            hideError(predictError);
+            predictResult.classList.remove("active");
+
+            const attrByName = {};
+            currentAttributes.forEach(function (attr) {
+                attrByName[attr.name] = attr;
+            });
+
+            const controls = attributesGrid.querySelectorAll(".field-control");
+            controls.forEach(function (ctrl) {
+                const attr = attrByName[ctrl.dataset.attrName];
+                if (!attr) {
+                    return;
+                }
+                if (attr.numeric) {
+                    ctrl.value = generateRandomNumericValue(attr);
+                } else {
+                    const options = attr.nominalValues || [];
+                    if (options.length > 0) {
+                        const picked = options[Math.floor(Math.random() * options.length)];
+                        ctrl.value = picked;
+                    }
+                }
+            });
+
+            flashAutoFilledControls();
+            showSampleHint("Filled with random values within each attribute's dataset range.");
+        });
+
+        clearFormBtn.addEventListener("click", function () {
+            hideError(predictError);
+            hideSampleHint();
+            predictResult.classList.remove("active");
+
+            const controls = attributesGrid.querySelectorAll(".field-control");
+            controls.forEach(function (ctrl) {
+                ctrl.classList.remove("invalid");
+                ctrl.classList.remove("auto-filled");
+                if (ctrl.tagName === "SELECT") {
+                    ctrl.selectedIndex = 0;
+                } else {
+                    ctrl.value = "";
+                }
+            });
+        });
 
         predictForm.addEventListener("submit", async function (event) {
             event.preventDefault();
