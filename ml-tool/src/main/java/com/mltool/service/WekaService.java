@@ -18,11 +18,15 @@ import weka.classifiers.trees.J48;
 import weka.classifiers.trees.RandomForest;
 import weka.core.Attribute;
 import weka.core.DenseInstance;
+import weka.core.EuclideanDistance;
 import weka.core.Instance;
 import weka.core.Instances;
 import weka.core.SelectedTag;
 import weka.core.Utils;
 import weka.core.converters.ConverterUtils.DataSource;
+import weka.core.neighboursearch.BallTree;
+import weka.core.neighboursearch.LinearNNSearch;
+import weka.core.neighboursearch.NearestNeighbourSearch;
 import weka.filters.Filter;
 import weka.filters.MultiFilter;
 import weka.filters.unsupervised.attribute.Discretize;
@@ -52,12 +56,34 @@ import java.util.function.Supplier;
 @Service
 public class WekaService {
 
-    private Classifier bestClassifier;
-    private Filter bestFilter;
+    private String bestAlgorithmName;
+    private final Map<String, TrainedModelSlot> modelSlots = new LinkedHashMap<>();
     private Instances rawHeader;
     private Instances storedRawData;
     private int lastSampleIndex = -1;
     private final Random sampleRandom = new Random();
+
+    private static class TrainedModelSlot {
+        final String name;
+        final Function<Instances, Classifier> classifierFactory;
+        final Filter filter;
+        final Instances processedData;
+        Classifier classifier;
+
+        TrainedModelSlot(
+                String name,
+                Function<Instances, Classifier> classifierFactory,
+                Filter filter,
+                Instances processedData,
+                Classifier classifier
+        ) {
+            this.name = name;
+            this.classifierFactory = classifierFactory;
+            this.filter = filter;
+            this.processedData = processedData;
+            this.classifier = classifier;
+        }
+    }
 
     private static class AlgorithmSpec {
         final String name;
@@ -104,7 +130,9 @@ public class WekaService {
         int totalInstances = rawData.numInstances();
 
         List<AlgorithmSpec> algorithms = buildAlgorithmSpecs();
-        int threads = Math.max(1, Math.min(algorithms.size(), Runtime.getRuntime().availableProcessors()));
+        int availableCores = Runtime.getRuntime().availableProcessors();
+        int targetThreads = Math.max(2, availableCores - 2);
+        int threads = Math.max(1, Math.min(algorithms.size(), targetThreads));
         ExecutorService executor = Executors.newFixedThreadPool(threads);
 
         List<EvalResult> evalResults = new ArrayList<>();
@@ -147,8 +175,22 @@ public class WekaService {
         Classifier trainedBestClassifier = winner.classifierFactory.apply(winner.processedData);
         trainedBestClassifier.buildClassifier(winner.processedData);
 
-        this.bestClassifier = trainedBestClassifier;
-        this.bestFilter = winner.filter;
+        this.modelSlots.clear();
+        for (EvalResult result : evalResults) {
+            Classifier initialClassifier = result.name.equals(winner.name) ? trainedBestClassifier : null;
+            this.modelSlots.put(
+                    result.name,
+                    new TrainedModelSlot(
+                            result.name,
+                            result.classifierFactory,
+                            result.filter,
+                            result.processedData,
+                            initialClassifier
+                    )
+            );
+        }
+
+        this.bestAlgorithmName = winner.name;
         this.rawHeader = new Instances(rawData, 0);
         this.storedRawData = new Instances(rawData);
         this.lastSampleIndex = -1;
@@ -203,11 +245,30 @@ public class WekaService {
     }
 
     public synchronized String predict(Map<String, String> inputValues) throws Exception {
-        if (this.bestClassifier == null || this.rawHeader == null) {
+        return predict(inputValues, null);
+    }
+
+    public synchronized String predict(Map<String, String> inputValues, String algorithmName) throws Exception {
+        if (this.modelSlots.isEmpty() || this.rawHeader == null) {
             throw new IllegalStateException("No trained model is loaded. Please upload and evaluate an .arff dataset first.");
         }
         if (inputValues == null) {
             throw new IllegalArgumentException("Input attribute values must not be null.");
+        }
+
+        String targetAlgorithm = (algorithmName == null || algorithmName.trim().isEmpty())
+                ? this.bestAlgorithmName
+                : algorithmName.trim();
+
+        TrainedModelSlot slot = this.modelSlots.get(targetAlgorithm);
+        if (slot == null) {
+            throw new IllegalArgumentException("Unknown algorithm selected: " + targetAlgorithm);
+        }
+
+        if (slot.classifier == null) {
+            Classifier trained = slot.classifierFactory.apply(slot.processedData);
+            trained.buildClassifier(slot.processedData);
+            slot.classifier = trained;
         }
 
         Instances singleDataset = new Instances(this.rawHeader, 1);
@@ -254,20 +315,24 @@ public class WekaService {
         singleDataset.add(instance);
 
         Instances dataToClassify = singleDataset;
-        if (this.bestFilter != null) {
-            dataToClassify = Filter.useFilter(singleDataset, this.bestFilter);
+        if (slot.filter != null) {
+            dataToClassify = Filter.useFilter(singleDataset, slot.filter);
         }
 
         if (dataToClassify.classIndex() < 0) {
             dataToClassify.setClassIndex(dataToClassify.numAttributes() - 1);
         }
 
-        double predictedIndex = this.bestClassifier.classifyInstance(dataToClassify.instance(0));
+        double predictedIndex = slot.classifier.classifyInstance(dataToClassify.instance(0));
         if (Utils.isMissingValue(predictedIndex)) {
             throw new IllegalStateException("The classifier could not predict a class label for the given input.");
         }
 
         return dataToClassify.classAttribute().value((int) predictedIndex);
+    }
+
+    public synchronized String getBestAlgorithmName() {
+        return this.bestAlgorithmName;
     }
 
     public synchronized Map<String, Object> getRandomSampleInstance() {
@@ -398,8 +463,8 @@ public class WekaService {
     private List<AlgorithmSpec> buildAlgorithmSpecs() {
         List<AlgorithmSpec> specs = new ArrayList<>();
         specs.add(new AlgorithmSpec("Naive Bayes", data -> new NaiveBayes(), Discretize::new));
-        specs.add(new AlgorithmSpec("3-KNN", data -> new IBk(3), this::createNumericMultiFilter));
-        specs.add(new AlgorithmSpec("5-KNN", data -> new IBk(5), this::createNumericMultiFilter));
+        specs.add(new AlgorithmSpec("3-KNN", data -> createKnn(3, data), this::createNumericMultiFilter));
+        specs.add(new AlgorithmSpec("5-KNN", data -> createKnn(5, data), this::createNumericMultiFilter));
         specs.add(new AlgorithmSpec("J48", data -> new J48(), () -> null));
         specs.add(new AlgorithmSpec("Random Forest", this::createRandomForest, () -> null));
         specs.add(new AlgorithmSpec("Logistic Regression", this::createLogistic, this::createNumericMultiFilter));
@@ -410,12 +475,28 @@ public class WekaService {
         return specs;
     }
 
+    private Classifier createKnn(int k, Instances data) {
+        IBk knn = new IBk(k);
+        try {
+            EuclideanDistance distance = new EuclideanDistance();
+            distance.setDontNormalize(true);
+            NearestNeighbourSearch search = data.numInstances() > 1500
+                    ? new BallTree()
+                    : new LinearNNSearch();
+            search.setDistanceFunction(distance);
+            knn.setNearestNeighbourSearchAlgorithm(search);
+        } catch (Exception ignored) {
+            // Fall back to default IBk search configuration if distance setup fails
+        }
+        return knn;
+    }
+
     private Classifier createLinearRegression(Instances data) {
         LinearRegression lr = new LinearRegression();
         lr.setAttributeSelectionMethod(
                 new SelectedTag(LinearRegression.SELECTION_NONE, LinearRegression.TAGS_SELECTION)
         );
-        lr.setEliminateColinearAttributes(true);
+        lr.setEliminateColinearAttributes(false);
         lr.setRidge(1.0e-4);
 
         ClassificationViaRegression cvr = new ClassificationViaRegression();
@@ -425,7 +506,7 @@ public class WekaService {
 
     private Classifier createRandomForest(Instances data) {
         RandomForest rf = new RandomForest();
-        rf.setNumExecutionSlots(0);
+        rf.setNumExecutionSlots(1);
         return rf;
     }
 
@@ -445,14 +526,19 @@ public class WekaService {
         int instances = data.numInstances();
         long complexity = (long) features * instances;
 
-        if (complexity > 100_000) {
+        if (complexity > 500_000) {
+            mlp.setHiddenLayers("4");
+            mlp.setTrainingTime(15);
+            mlp.setValidationSetSize(15);
+            mlp.setValidationThreshold(5);
+        } else if (complexity > 100_000) {
             mlp.setHiddenLayers("8");
             mlp.setTrainingTime(30);
             mlp.setValidationSetSize(10);
             mlp.setValidationThreshold(10);
         } else if (features > 35 || instances > 1000) {
             mlp.setHiddenLayers("12");
-            mlp.setTrainingTime(100);
+            mlp.setTrainingTime(80);
             mlp.setValidationSetSize(10);
             mlp.setValidationThreshold(10);
         }

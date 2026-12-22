@@ -614,6 +614,47 @@
             display: block;
         }
 
+        .model-selector-wrap {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .model-selector-label {
+            font-size: 0.86rem;
+            font-weight: 600;
+            color: var(--text-secondary);
+        }
+
+        .model-select {
+            padding: 7px 12px;
+            font-family: inherit;
+            font-size: 0.88rem;
+            font-weight: 600;
+            color: var(--text-primary);
+            background: var(--bg-subtle);
+            border: 1.5px solid #cbd5e1;
+            border-radius: var(--radius-sm);
+            outline: none;
+            cursor: pointer;
+            transition: border-color 0.15s ease, box-shadow 0.15s ease;
+        }
+
+        .model-select:focus {
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.14);
+        }
+
+        .predict-result-meta {
+            display: block;
+            margin-top: 6px;
+            font-size: 0.82rem;
+            font-weight: 500;
+            letter-spacing: 0.01em;
+            color: rgba(255, 255, 255, 0.78);
+        }
+
         .form-actions {
             display: flex;
             align-items: center;
@@ -766,7 +807,10 @@
                 <span class="step-pill">3</span>
                 Classify New Instance
             </h2>
-            <span id="activeModelLabel" class="card-subtitle"></span>
+            <div class="model-selector-wrap">
+                <label for="modelSelect" class="model-selector-label">Active Model:</label>
+                <select id="modelSelect" class="model-select" aria-label="Select active classification algorithm"></select>
+            </div>
         </div>
 
         <div class="quick-fill-bar">
@@ -823,7 +867,7 @@
         const resultsTableBody = document.getElementById("resultsTableBody");
 
         const predictSection = document.getElementById("predictSection");
-        const activeModelLabel = document.getElementById("activeModelLabel");
+        const modelSelect = document.getElementById("modelSelect");
         const fillSampleBtn = document.getElementById("fillSampleBtn");
         const fillRandomBtn = document.getElementById("fillRandomBtn");
         const clearFormBtn = document.getElementById("clearFormBtn");
@@ -949,7 +993,7 @@
                 }
 
                 renderResults(data);
-                renderPredictionForm(data.attributes || [], data.bestAlgorithm);
+                renderPredictionForm(data.attributes || [], data.bestAlgorithm, data.allResults || {});
             } catch (err) {
                 resultsSection.classList.add("hidden-section");
                 predictSection.classList.add("hidden-section");
@@ -1096,10 +1140,37 @@
             return Number(raw.toFixed(decimals)).toString();
         }
 
-        function renderPredictionForm(attributes, bestAlgorithm) {
+        function populateModelSelect(bestAlgorithm, allResults) {
+            modelSelect.innerHTML = "";
+            const entries = Object.entries(allResults || {});
+            entries.forEach(function (entry) {
+                const algoName = entry[0];
+                const acc = formatAccuracy(entry[1]);
+                const opt = document.createElement("option");
+                opt.value = algoName;
+                const isBest = algoName === bestAlgorithm;
+                opt.textContent = isBest
+                    ? (algoName + " (%" + acc + " \u2014 Best)")
+                    : (algoName + " (%" + acc + ")");
+                if (isBest) {
+                    opt.selected = true;
+                }
+                modelSelect.appendChild(opt);
+            });
+            if (bestAlgorithm) {
+                modelSelect.value = bestAlgorithm;
+            }
+        }
+
+        modelSelect.addEventListener("change", function () {
+            hideError(predictError);
+            predictResult.classList.remove("active");
+        });
+
+        function renderPredictionForm(attributes, bestAlgorithm, allResults) {
             currentAttributes = attributes;
             attributesGrid.innerHTML = "";
-            activeModelLabel.textContent = "Active Model: " + bestAlgorithm;
+            populateModelSelect(bestAlgorithm, allResults);
             hideError(predictError);
             hideSampleHint();
             predictResult.classList.remove("active");
@@ -1312,7 +1383,12 @@
             discoverBtn.textContent = "Predicting...";
 
             try {
-                const response = await fetch("/api/ml/predict", {
+                const selectedAlgo = modelSelect.value;
+                const predictUrl = selectedAlgo
+                    ? ("/api/ml/predict?algorithm=" + encodeURIComponent(selectedAlgo))
+                    : "/api/ml/predict";
+
+                const response = await fetch(predictUrl, {
                     method: "POST",
                     headers: {
                         "Content-Type": "application/json",
@@ -1326,7 +1402,19 @@
                     throw new Error(data.error || "Prediction failed.");
                 }
 
-                predictResult.textContent = "RESULT : " + data.prediction;
+                predictResult.textContent = "";
+                const mainLine = document.createElement("span");
+                mainLine.textContent = "RESULT : " + data.prediction;
+                predictResult.appendChild(mainLine);
+
+                const usedModel = data.algorithm || selectedAlgo;
+                if (usedModel) {
+                    const metaLine = document.createElement("span");
+                    metaLine.className = "predict-result-meta";
+                    metaLine.textContent = "Predicted using " + usedModel;
+                    predictResult.appendChild(metaLine);
+                }
+
                 predictResult.classList.remove("active");
                 void predictResult.offsetWidth;
                 predictResult.classList.add("active");

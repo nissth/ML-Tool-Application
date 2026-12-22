@@ -43,10 +43,19 @@ public class MlController {
     }
 
     @PostMapping(value = "/predict", consumes = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<?> predict(@RequestBody Map<String, String> inputValues) {
+    public ResponseEntity<?> predict(
+            @RequestBody Map<String, String> inputValues,
+            @RequestParam(value = "algorithm", required = false) String algorithm
+    ) {
         try {
-            String prediction = wekaService.predict(inputValues);
-            return ResponseEntity.ok(Map.of("prediction", prediction));
+            String prediction = wekaService.predict(inputValues, algorithm);
+            String usedAlgorithm = (algorithm == null || algorithm.trim().isEmpty())
+                    ? wekaService.getBestAlgorithmName()
+                    : algorithm.trim();
+            return ResponseEntity.ok(Map.of(
+                    "prediction", prediction,
+                    "algorithm", usedAlgorithm != null ? usedAlgorithm : ""
+            ));
         } catch (IllegalArgumentException | IllegalStateException ex) {
             return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
         } catch (Throwable ex) {
