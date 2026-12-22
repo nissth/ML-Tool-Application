@@ -7,18 +7,20 @@ import org.springframework.web.multipart.MultipartFile;
 import weka.classifiers.Classifier;
 import weka.classifiers.Evaluation;
 import weka.classifiers.bayes.NaiveBayes;
+import weka.classifiers.functions.LinearRegression;
 import weka.classifiers.functions.Logistic;
 import weka.classifiers.functions.MultilayerPerceptron;
 import weka.classifiers.functions.SMO;
 import weka.classifiers.lazy.IBk;
 import weka.classifiers.meta.AdaBoostM1;
-import weka.classifiers.rules.ZeroR;
+import weka.classifiers.meta.ClassificationViaRegression;
 import weka.classifiers.trees.J48;
 import weka.classifiers.trees.RandomForest;
 import weka.core.Attribute;
 import weka.core.DenseInstance;
 import weka.core.Instance;
 import weka.core.Instances;
+import weka.core.SelectedTag;
 import weka.core.Utils;
 import weka.core.converters.ConverterUtils.DataSource;
 import weka.filters.Filter;
@@ -404,8 +406,21 @@ public class WekaService {
         specs.add(new AlgorithmSpec("Perceptron", this::createPerceptron, this::createNumericMultiFilter));
         specs.add(new AlgorithmSpec("SVM", data -> new SMO(), this::createNumericMultiFilter));
         specs.add(new AlgorithmSpec("AdaBoost", data -> new AdaBoostM1(), () -> null));
-        specs.add(new AlgorithmSpec("ZeroR", data -> new ZeroR(), () -> null));
+        specs.add(new AlgorithmSpec("Linear Regression", this::createLinearRegression, this::createNumericMultiFilter));
         return specs;
+    }
+
+    private Classifier createLinearRegression(Instances data) {
+        LinearRegression lr = new LinearRegression();
+        lr.setAttributeSelectionMethod(
+                new SelectedTag(LinearRegression.SELECTION_NONE, LinearRegression.TAGS_SELECTION)
+        );
+        lr.setEliminateColinearAttributes(true);
+        lr.setRidge(1.0e-4);
+
+        ClassificationViaRegression cvr = new ClassificationViaRegression();
+        cvr.setClassifier(lr);
+        return cvr;
     }
 
     private Classifier createRandomForest(Instances data) {
